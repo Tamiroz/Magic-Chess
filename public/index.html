@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Magic Chess Online ♟️✨</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=Outfit:wght@400;600;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <!-- Canvas-like mystical ambient background overlay -->
+  <div class="bg-overlay"></div>
+
+  <!-- Magical Effect Notification -->
+  <div id="effect-notification"></div>
+
+  <!-- MAIN CONTAINER -->
+  <main id="app-wrapper">
+    <!-- 1. LANDING / LOBBY SCREEN -->
+    <section id="lobby-screen" class="glass-panel active">
+      <h1 class="glow-title">Magic Chess</h1>
+      <p class="subtitle">Where strategy meets chaotic sorcery.</p>
+
+      <div class="input-group">
+        <label for="nickname">Choose Your Codex Name</label>
+        <input type="text" id="nickname" placeholder="e.g., Merlin_42" maxlength="15" />
+      </div>
+
+      <!-- Character Avatar Selection -->
+      <div class="input-group">
+        <label>Select Your Character Class Avatar</label>
+        <div class="avatar-grid">
+          <div class="avatar-option active" data-avatar="🧙‍♂️" title="Archmage">
+            <span class="avatar-emoji">🧙‍♂️</span>
+            <span class="avatar-label">Archmage</span>
+          </div>
+          <div class="avatar-option" data-avatar="🐈‍⬛" title="Void Cat">
+            <span class="avatar-emoji">🐈‍⬛</span>
+            <span class="avatar-label">Void Cat</span>
+          </div>
+          <div class="avatar-option" data-avatar="🛡️" title="Guardian">
+            <span class="avatar-emoji">🛡️</span>
+            <span class="avatar-label">Guardian</span>
+          </div>
+          <div class="avatar-option" data-avatar="🦊" title="Trickster Fox">
+            <span class="avatar-emoji">🦊</span>
+            <span class="avatar-label">Trickster</span>
+          </div>
+          <div class="avatar-option" data-avatar="🧝" title="Elf Ranger">
+            <span class="avatar-emoji">🧝</span>
+            <span class="avatar-label">Elf Ranger</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="action-grid">
+        <button id="create-btn" class="magic-btn primary">
+          <span class="btn-text">Create Portal (Room)</span>
+          <span class="btn-glow"></span>
+        </button>
+
+        <div class="divider">
+          <span>OR DUEL AN EXISTING PORTAL</span>
+        </div>
+
+        <div class="join-box">
+          <input type="text" id="room-code-input" placeholder="CODE" maxlength="4" />
+          <button id="join-btn" class="magic-btn secondary">Join</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. WAITING LOBBY SCREEN -->
+    <section id="waiting-screen" class="glass-panel">
+      <h2 class="glow-title-small">Portal Open</h2>
+      <p class="subtitle">Share the runic code below with your opponent to initiate the duel.</p>
+
+      <div class="room-code-display">
+        <span id="display-room-code">----</span>
+        <button id="copy-code-btn" title="Copy code">📋</button>
+      </div>
+
+      <div class="loading-spinner">
+        <div class="double-bounce1"></div>
+        <div class="double-bounce2"></div>
+      </div>
+
+      <p class="waiting-text">Chanting summoning spells, waiting for opponent...</p>
+      <button id="cancel-waiting-btn" class="magic-btn secondary" style="margin-top: 1.5rem; width: 100%;">Leave
+        Portal</button>
+    </section>
+
+    <!-- 3. GAME ARENA SCREEN -->
+    <section id="game-screen" class="hidden">
+      <!-- Players and Status Header -->
+      <header id="game-header">
+        <div class="player-card black-card">
+          <div class="avatar" id="black-player-avatar">🐈‍⬛</div>
+          <div class="player-info">
+            <span class="player-name" id="black-player-name">Black Opponent</span>
+            <span class="player-role">Forces of Shadow</span>
+          </div>
+        </div>
+
+        <div id="game-vs-status">
+          <span class="room-info">PORTAL: <strong id="game-room-id">----</strong></span>
+          <span id="turn-indicator" class="white-turn">WHITE'S TURN</span>
+        </div>
+
+        <div class="player-card white-card">
+          <div class="avatar" id="white-player-avatar">🧙‍♂️</div>
+          <div class="player-info">
+            <span class="player-name" id="white-player-name">White Player</span>
+            <span class="player-role">Forces of Light</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Chess Arena Layout -->
+      <div id="arena-layout">
+        <!-- Captured Row (Top) -->
+        <div id="captured-top-wrapper" class="captured-wrapper">
+          <span class="captured-label">Banished:</span>
+          <div id="captured-black" class="captured-row"></div>
+        </div>
+
+        <!-- The chess board -->
+        <div id="board-container">
+          <div id="board"></div>
+        </div>
+
+        <!-- Captured Row (Bottom) -->
+        <div id="captured-bottom-wrapper" class="captured-wrapper">
+          <span class="captured-label">Banished:</span>
+          <div id="captured-white" class="captured-row"></div>
+        </div>
+      </div>
+
+      <!-- Live Duel Log & Telepathic Chat Footer Layout -->
+      <footer id="game-footer">
+        <div id="footer-grid">
+          <!-- Chat Panel (Left) -->
+          <div id="chat-panel">
+            <div class="log-header">💬 Telepathic Link</div>
+            <div id="chat-messages"></div>
+            <div class="chat-input-row">
+              <input type="text" id="chat-input" placeholder="Transmit thoughts..." maxlength="100" />
+              <button id="send-chat-btn">⚡</button>
+            </div>
+          </div>
+
+          <!-- Duel Chronicle (Right) -->
+          <div id="game-log-panel">
+            <div class="log-header">🔮 Duel Chronicle</div>
+            <div id="log-messages">
+              <div class="log-entry system">Welcome to Magic Chess Online. Draw your weapons.</div>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <!-- Connection / Disconnection Banner Overlay -->
+  <div id="overlay-banner" class="hidden">
+    <div class="banner-content">
+      <h3 id="banner-title">Opponent Disconnected</h3>
+      <p id="banner-msg">Reconnecting window closes in 30 seconds...</p>
+      <div class="progress-bar">
+        <div class="progress-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Checkmate / Stalemate Game Over screen -->
+  <div id="game-over" class="hidden">
+    <div class="game-over-box glass-panel">
+      <div class="crown-icon">👑</div>
+      <div id="game-over-msg">White wins by checkmate!</div>
+      <button id="restart-btn" class="magic-btn primary">Re-manifest Duel</button>
+      <button id="lobby-return-btn" class="magic-btn secondary">Return to Citadel</button>
+    </div>
+  </div>
+
+  <!-- Import socket.io client -->
+  <script src="/socket.io/socket.io.js"></script>
+  <!-- Main script -->
+  <script src="script.js" defer></script>
+</body>
+
+</html>
