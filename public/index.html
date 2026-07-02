@@ -57,6 +57,11 @@
         </div>
       </div>
 
+      <div class="input-group">
+        <label for="chaos-level">Chaos Level: <span id="chaos-value">25</span>%</label>
+        <input type="range" id="chaos-level" min="0" max="100" value="25" class="chaos-slider" />
+      </div>
+
       <div class="action-grid">
         <button id="create-btn" class="magic-btn primary">
           <span class="btn-text">Create Portal (Room)</span>
@@ -169,9 +174,21 @@
   <div id="overlay-banner" class="hidden">
     <div class="banner-content">
       <h3 id="banner-title">Opponent Disconnected</h3>
-      <p id="banner-msg">Reconnecting window closes in 30 seconds...</p>
+      <p id="banner-msg">Waiting for opponent to reconnect...</p>
       <div class="progress-bar">
         <div class="progress-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reconnect Approval Modal -->
+  <div id="reconnect-approval-modal" class="hidden">
+    <div class="game-over-box glass-panel">
+      <h2 class="glow-title-small">Reconnect Request</h2>
+      <p id="reconnect-request-msg" class="subtitle">A player wants to rejoin the portal.</p>
+      <div class="action-grid" style="flex-direction: row; justify-content: center; margin-top: 1rem;">
+        <button id="approve-reconnect-btn" class="magic-btn primary">Allow Entry</button>
+        <button id="deny-reconnect-btn" class="magic-btn secondary">Deny</button>
       </div>
     </div>
   </div>

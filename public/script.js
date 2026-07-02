@@ -36,6 +36,12 @@ const restartBtn = document.getElementById('restart-btn');
 const lobbyReturnBtn = document.getElementById('lobby-return-btn');
 const cancelWaitingBtn = document.getElementById('cancel-waiting-btn');
 
+// Reconnect Modal Elements
+const reconnectApprovalModal = document.getElementById('reconnect-approval-modal');
+const reconnectRequestMsg = document.getElementById('reconnect-request-msg');
+const approveReconnectBtn = document.getElementById('approve-reconnect-btn');
+const denyReconnectBtn = document.getElementById('deny-reconnect-btn');
+
 // Game State variables
 let playerColor = null; // 'white' or 'black'
 let myNickname = '';
@@ -59,6 +65,14 @@ avatarOptions.forEach(opt => {
     selectedAvatar = opt.dataset.avatar;
   });
 });
+
+const chaosLevelInput = document.getElementById('chaos-level');
+const chaosValueDisplay = document.getElementById('chaos-value');
+if(chaosLevelInput && chaosValueDisplay) {
+  chaosLevelInput.addEventListener('input', (e) => {
+    chaosValueDisplay.textContent = e.target.value;
+  });
+}
 
 // ====== SCREEN NAVIGATION HELPER ======
 function showScreen(screen) {
@@ -190,9 +204,10 @@ socket.on('chatMessage', ({ senderRole, senderName, senderAvatar, text }) => {
   chatMessages.scrollTop = chatMessages.scrollHeight;
 });
 
-socket.on('opponentDisconnected', ({ role, name }) => {
+socket.on('opponentDisconnected', ({ role, name, code }) => {
   bannerTitle.textContent = 'Opponent Separated';
-  bannerMsg.textContent = `${name || 'Opponent'} disconnected. Waiting 30s to reconnect...`;
+  const displayCode = code || roomCode || 'Unknown';
+  bannerMsg.innerHTML = `<strong>Room Code: ${displayCode}</strong><br/>${name || 'Opponent'} disconnected. Waiting 90s to reconnect...`;
   overlayBanner.classList.remove('hidden');
   addLog(`⚠️ Connection unstable. ${name} disconnected!`, 'danger');
 });
@@ -230,16 +245,38 @@ socket.on('errorMsg', (msg) => {
   alert(msg);
 });
 
+socket.on('reconnectRequest', ({ nickname, avatar }) => {
+  reconnectRequestMsg.textContent = `${avatar} ${nickname} wants to rejoin the portal.`;
+  reconnectApprovalModal.classList.remove('hidden');
+});
+
+socket.on('addLog', ({ message, type }) => {
+  addLog(message, type);
+});
+
+if (approveReconnectBtn && denyReconnectBtn) {
+  approveReconnectBtn.addEventListener('click', () => {
+    reconnectApprovalModal.classList.add('hidden');
+    socket.emit('approveReconnect', { code: roomCode });
+  });
+
+  denyReconnectBtn.addEventListener('click', () => {
+    reconnectApprovalModal.classList.add('hidden');
+    socket.emit('denyReconnect', { code: roomCode });
+  });
+}
+
 // ====== BUTTON LISTENERS ======
 
 createBtn.addEventListener('click', () => {
   const nickname = nicknameInput.value.trim();
+  const chaosLevel = chaosLevelInput ? parseInt(chaosLevelInput.value, 10) : 25;
   if (!nickname) {
     alert('Please enter a Codex Name first!');
     return;
   }
   myNickname = nickname;
-  socket.emit('createRoom', { nickname, avatar: selectedAvatar });
+  socket.emit('createRoom', { nickname, avatar: selectedAvatar, chaosLevel });
 });
 
 joinBtn.addEventListener('click', () => {
@@ -389,6 +426,8 @@ function getEventColorHex(type) {
     case 'swap': return '#ff8c00';
     case 'mindcontrol': return '#ff00ff';
     case 'timewarp': return '#00ffff';
+    case 'fire': return '#ff4500';
+    case 'fog': return '#708090';
     default: return '#ffffff';
   }
 }
@@ -419,10 +458,21 @@ function renderBoard() {
       sq.dataset.c = c;
       sq.addEventListener('click', onSquareClick);
 
-      if (activeEffects && activeEffects.portal) {
-        const { a, b } = activeEffects.portal;
-        if ((r === a.r && c === a.c) || (r === b.r && c === b.c)) {
-          sq.classList.add('portal');
+      let isFogged = false;
+
+      if (activeEffects) {
+        if (activeEffects.portal) {
+          const { a, b } = activeEffects.portal;
+          if ((r === a.r && c === a.c) || (r === b.r && c === b.c)) {
+            sq.classList.add('portal');
+          }
+        }
+        if (activeEffects.fire && activeEffects.fire.squares.some(s => s.r === r && s.c === c)) {
+          sq.classList.add('fire-overlay');
+        }
+        if (activeEffects.fog && activeEffects.fog.squares.some(s => s.r === r && s.c === c)) {
+          isFogged = true;
+          sq.classList.add('fog-overlay');
         }
       }
 
@@ -430,14 +480,14 @@ function renderBoard() {
         sq.classList.add('selected');
       }
 
-      if (legalMoves.some(m => m.r === r && m.c === c)) {
+      if (!isFogged && legalMoves.some(m => m.r === r && m.c === c)) {
         const dot = document.createElement('div');
         dot.className = 'dot';
         sq.appendChild(dot);
       }
 
       const p = board[r][c];
-      if (p) {
+      if (p && !isFogged) {
         if (p.type === 'boulder') {
           const boulderEl = document.createElement('div');
           boulderEl.className = 'boulder-icon';

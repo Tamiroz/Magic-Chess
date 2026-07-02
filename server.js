@@ -407,6 +407,32 @@ function advanceTurnEffects(board, activeEffects, capturedByWhite, capturedByBla
     }
   }
 
+  let expireEvent = null;
+
+  if (activeEffects && activeEffects.fog) {
+    activeEffects.fog.turnsLeft--;
+    if (activeEffects.fog.turnsLeft <= 0) {
+      activeEffects.fog = null;
+      if (!expireEvent) expireEvent = { type: 'fog_expire', message: '🌫️ The fog has lifted!' };
+    }
+  }
+
+  if (activeEffects && activeEffects.fire) {
+    activeEffects.fire.turnsLeft--;
+    if (activeEffects.fire.turnsLeft <= 0) {
+      activeEffects.fire.squares.forEach(sq => {
+        const p = board[sq.r][sq.c];
+        if (p && p.type !== 'boulder') {
+          if (p.color === 'white') capturedByBlack.push(p);
+          else capturedByWhite.push(p);
+          board[sq.r][sq.c] = null;
+        }
+      });
+      activeEffects.fire = null;
+      if (!expireEvent) expireEvent = { type: 'fire_expire', message: '🔥 The fire has burned out (and consumed any remaining pieces)!' };
+    }
+  }
+
   if (activeEffects && activeEffects.portal) {
     activeEffects.portal.turnsLeft--;
     if (activeEffects.portal.turnsLeft <= 0) {
@@ -419,15 +445,16 @@ function advanceTurnEffects(board, activeEffects, capturedByWhite, capturedByBla
       if (board[a.r][a.c]) board[a.r][a.c] = null;
       if (board[b.r][b.c]) board[b.r][b.c] = null;
       activeEffects.portal = null;
-      return { type: 'portal_expire', message: '🌀 Portals collapsed!' };
+      if (!expireEvent) expireEvent = { type: 'portal_expire', message: '🌀 Portals collapsed!' };
     }
   }
-  return null;
+
+  return expireEvent;
 }
 
-function applyRandomEffect(board, activeEffects, capturedByWhite, capturedByBlack, currentTurn, stateHistory) {
-  // Light magic rebalancing: 25% trigger probability per turn
-  if (Math.random() > 1 / 4) return null;
+function applyRandomEffect(board, activeEffects, capturedByWhite, capturedByBlack, currentTurn, stateHistory, chaosLevel = 25) {
+  // Use chaos level for probability
+  if (Math.random() > chaosLevel / 100) return null;
 
   // More frequent light magic weights
   const effects = [
@@ -435,6 +462,8 @@ function applyRandomEffect(board, activeEffects, capturedByWhite, capturedByBlac
     { name: 'freeze', weight: 25 },
     { name: 'shield', weight: 25 },
     { name: 'portal', weight: 8 },
+    { name: 'fog', weight: 15 },
+    { name: 'fire', weight: 15 },
     { name: 'tornado', weight: 6 },
     { name: 'lightning', weight: 5 },
     { name: 'swap', weight: 3 },
@@ -681,6 +710,45 @@ function applyRandomEffect(board, activeEffects, capturedByWhite, capturedByBlac
     }
   }
 
+  if (effect === 'fog') {
+    if ((!activeEffects || !activeEffects.fog) && emptySquares.length > 0) {
+      const center = { r: Math.floor(Math.random() * 7), c: Math.floor(Math.random() * 7) };
+      const size = Math.random() < 0.5 ? 2 : 3;
+      const fogSquares = [];
+      for(let dr = 0; dr < size; dr++) {
+        for(let dc = 0; dc < size; dc++) {
+          if (inBounds(center.r + dr, center.c + dc)) {
+            fogSquares.push({ r: center.r + dr, c: center.c + dc });
+          }
+        }
+      }
+      if (fogSquares.length > 0) {
+        if (!activeEffects) activeEffects = {};
+        activeEffects.fog = { squares: fogSquares, turnsLeft: 4 };
+        return {
+          type: 'fog',
+          message: '🌫️ A thick magical fog rolled in!'
+        };
+      }
+    }
+  }
+
+  if (effect === 'fire') {
+    if ((!activeEffects || !activeEffects.fire) && emptySquares.length > 0) {
+      const numSquares = Math.floor(Math.random() * 4) + 1;
+      const fireSquares = [];
+      for(let i=0; i<numSquares; i++) {
+        fireSquares.push({ r: Math.floor(Math.random() * 8), c: Math.floor(Math.random() * 8) });
+      }
+      if (!activeEffects) activeEffects = {};
+      activeEffects.fire = { squares: fireSquares, turnsLeft: 4 };
+      return {
+        type: 'fire',
+        message: '🔥 Hellfire spawned! Vacate the burning squares!'
+      };
+    }
+  }
+
   return null;
 }
 
@@ -690,10 +758,11 @@ io.on('connection', (socket) => {
   console.log(`Socket connected: ${socket.id}`);
 
   // Create game room
-  socket.on('createRoom', ({ nickname, avatar }) => {
+  socket.on('createRoom', ({ nickname, avatar, chaosLevel }) => {
     const code = generateRoomCode();
     rooms[code] = {
       code,
+      chaosLevel: typeof chaosLevel === 'number' ? chaosLevel : 25,
       players: {
         white: { id: socket.id, name: nickname || 'Player A', avatar: avatar || '🧙‍♂️' },
         black: null
@@ -723,44 +792,14 @@ io.on('connection', (socket) => {
     }
 
     if (room.status === 'playing') {
-      // Reconnection check
-      let reconnectedRole = null;
-      if (room.players.white && room.players.white.id === socket.id) {
-        reconnectedRole = 'white';
-      } else if (room.players.black && room.players.black.id === socket.id) {
-        reconnectedRole = 'black';
-      } else if (room.players.white && room.players.white.name === nickname) {
-        room.players.white.id = socket.id;
-        reconnectedRole = 'white';
-      } else if (room.players.black && room.players.black.name === nickname) {
-        room.players.black.id = socket.id;
-        reconnectedRole = 'black';
-      }
-
-      if (reconnectedRole) {
-        if (room.reconnectTimeout) {
-          clearTimeout(room.reconnectTimeout);
-          room.reconnectTimeout = null;
-        }
-        socket.join(code);
-        socket.emit('roomJoined', {
-          code,
-          role: reconnectedRole,
-          whiteName: room.players.white.name,
-          whiteAvatar: room.players.white.avatar,
-          blackName: room.players.black.name,
-          blackAvatar: room.players.black.avatar,
-          gameState: {
-            board: room.board,
-            turn: room.turn,
-            capturedByWhite: room.capturedByWhite,
-            capturedByBlack: room.capturedByBlack,
-            activeEffects: room.activeEffects,
-            lastMove: room.lastMove
-          }
-        });
-        io.to(code).emit('opponentReconnected', { role: reconnectedRole, name: nickname });
-        console.log(`Player ${nickname} reconnected as ${reconnectedRole}`);
+      if (room.disconnectedRole) {
+        room.pendingReconnect = { socketId: socket.id, nickname, avatar, roleToReplace: room.disconnectedRole };
+        const connectedRole = room.disconnectedRole === 'white' ? 'black' : 'white';
+        const connectedPlayerId = room.players[connectedRole].id;
+        
+        io.to(connectedPlayerId).emit('reconnectRequest', { nickname, avatar });
+        // Optionally send a message back so the client knows it's pending
+        socket.emit('addLog', { message: 'Reconnect request sent to opponent. Waiting for approval...', type: 'system' });
         return;
       }
 
@@ -873,7 +912,8 @@ io.on('connection', (socket) => {
       room.capturedByWhite,
       room.capturedByBlack,
       room.turn,
-      room.stateHistory
+      room.stateHistory,
+      room.chaosLevel
     );
 
     if (magicEvent && magicEvent.type === 'timewarp') {
@@ -973,6 +1013,59 @@ io.on('connection', (socket) => {
     });
   });
 
+  // Reconnect Approval Handlers
+  socket.on('approveReconnect', ({ code }) => {
+    const room = rooms[code];
+    if (!room || !room.pendingReconnect) return;
+    
+    const { socketId, nickname, avatar, roleToReplace } = room.pendingReconnect;
+    
+    room.players[roleToReplace] = { id: socketId, name: nickname, avatar };
+    room.disconnectedRole = null;
+    room.pendingReconnect = null;
+    
+    if (room.reconnectTimeout) {
+      clearTimeout(room.reconnectTimeout);
+      room.reconnectTimeout = null;
+    }
+    
+    const newSocket = io.sockets.sockets.get(socketId);
+    if (newSocket) {
+      newSocket.join(code);
+      newSocket.emit('roomJoined', {
+        code,
+        role: roleToReplace,
+        whiteName: room.players.white.name,
+        whiteAvatar: room.players.white.avatar,
+        blackName: room.players.black.name,
+        blackAvatar: room.players.black.avatar,
+        gameState: {
+          board: room.board,
+          turn: room.turn,
+          capturedByWhite: room.capturedByWhite,
+          capturedByBlack: room.capturedByBlack,
+          activeEffects: room.activeEffects,
+          lastMove: room.lastMove
+        }
+      });
+    }
+    
+    io.to(code).emit('opponentReconnected', { role: roleToReplace, name: nickname });
+    console.log(`Player ${nickname} approved and reconnected as ${roleToReplace}`);
+  });
+
+  socket.on('denyReconnect', ({ code }) => {
+    const room = rooms[code];
+    if (!room || !room.pendingReconnect) return;
+    
+    const { socketId } = room.pendingReconnect;
+    const newSocket = io.sockets.sockets.get(socketId);
+    if (newSocket) {
+      newSocket.emit('errorMsg', 'Your reconnect request was denied by the opponent.');
+    }
+    room.pendingReconnect = null;
+  });
+
   // Handle disconnect
   socket.on('disconnect', () => {
     for (const code in rooms) {
@@ -990,7 +1083,8 @@ io.on('connection', (socket) => {
         if (room.status === 'waiting') {
           delete rooms[code];
         } else if (room.status === 'playing') {
-          io.to(code).emit('opponentDisconnected', { role: disconnectedRole, name: room.players[disconnectedRole].name });
+          room.disconnectedRole = disconnectedRole;
+          io.to(code).emit('opponentDisconnected', { role: disconnectedRole, name: room.players[disconnectedRole].name, code: code });
           
           room.reconnectTimeout = setTimeout(() => {
             const otherRole = disconnectedRole === 'white' ? 'black' : 'white';
@@ -1003,7 +1097,7 @@ io.on('connection', (socket) => {
               });
             }
             delete rooms[code];
-          }, 30000);
+          }, 90000);
         } else if (room.status === 'ended') {
           setTimeout(() => {
             delete rooms[code];
